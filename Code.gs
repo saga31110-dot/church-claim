@@ -1645,7 +1645,7 @@ function primaryClaimCounts_(ss) {
 }
 function weeklyOverview_(ss, today) {
   today = today || today_();
-  var from = weekStart_(today), names = boundSaintNames_(ss), claims = primaryClaimCounts_(ss), bySaint = {};
+  var from = numDay_(dayNum_(today) - 6), names = boundSaintNames_(ss), claims = primaryClaimCounts_(ss), bySaint = {};
   names.forEach(function (s) { bySaint[s] = {}; });
   readVisits_(ss).forEach(function (r) {
     if (!r.date || r.date < from || r.date > today || !bySaint[r.saint]) return;

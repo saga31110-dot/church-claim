@@ -860,13 +860,13 @@ addVisits('李彥霆',11,'2026-11-09','順利聯繫');
 addVisits('王昱淳',6,'2026-11-13','順利聯繫');
 addVisits('林品清',2,'2026-11-13','順利聯繫');
 visitRows.push(['t','林品清','A 優先','訪林未通','2026-11-13','電話','未聯繫上','','miss']);
-visitRows.push(['t','蕭仲良','A 優先','週日前','2026-11-08','電話','順利聯繫','','old']);
+visitRows.push(['t','蕭仲良','A 優先','週日前','2026-11-06','電話','順利聯繫','','old']);
 visitRows.push(['t','觀察者甲','A 優先','不該列出','2026-11-13','電話','順利聯繫','','obs']);
 const weekSs=makeSs({'A 優先':[HH],'名單索引':indexRows,'回訪紀錄':visitRows,'LINE綁定':fiveBind,'共同照顧':[['穩定ID','共同照顧者','加入時間','狀態','退出時間'],['2-4|週|共同|1','李彥霆','t','共同','']]});
 setNow('2026-11-13');
 withSs(weekSs,()=>{
   const view=ctx.weeklyOverview_(weekSs,'2026-11-13');
-  assert.strictEqual(view.from,'2026-11-09');
+  assert.strictEqual(view.from,'2026-11-07');
   assert.strictEqual(JSON.stringify(view.rows.map(r=>r.saint)),JSON.stringify(weekSaints));
   assert.strictEqual(JSON.stringify(view.rows.map(r=>r.count)),JSON.stringify(weekCounts));
   assert.strictEqual(view.rows[0].claims,weekClaims[0]+1);
