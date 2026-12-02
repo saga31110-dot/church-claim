@@ -3,12 +3,12 @@
  * 部署：網頁應用程式，執行身分＝我，存取權＝所有人。前端 index.html 以 POST 呼叫同一個 /exec。
  * 本檔不含聖徒名單、LINE userId、試算表 ID、權杖。請放在指令碼屬性（見《部署與遷移》）。
  *
- * 排程：每週一、四、六 09:00（Asia/Taipei）個人＋兩個群組共用 sendReminders；每月 1 日 08:00 月報。
+ * 排程：每週一、五 09:00 個人卡、週六 09:00 群組卡（Asia/Taipei），共用 sendReminders；每月 1 日 08:00 月報。
  * Apps Script 的 nearMinute(0) 是指定分鐘加減約 15 分鐘（官方說明），不是「09 分」，也不能保證準時 09:00。
  * 觸發時區用 inTimezone('Asia/Taipei')。本機測試只檢查這個參數。
  *
  * 抽樣暫定（待調整）：群組抽「未認領推薦」、個人抽「本人已認領回訪」，分開抽。
- * 比例 A 2、B 2、C 或 D 合計 4。池不足只抽實際人數，不重複、不跨級補齊。待核實不進 C/D。
+ * 比例 A 3、B 3、C 或 D 合計 6（共 12 位；由 SAMPLE_SPEC.counts 控制，MAX_ROWS_IN_BUBBLE 目前未使用）。池不足只抽實際人數，不重複、不跨級補齊。待核實不進 C/D。
  *
  * 遷移與綁定修復都是 dry-run 預設，確認前不寫入。不要在這裡執行正式表。
  * 認領與回訪以執行當下的正式表為準。2026-11-07 的 139／22 只是參考，不是上限。
@@ -43,11 +43,13 @@ var CONFIG = {
   STATUS_SCORE: { '未聯繫上': 0, '有需要代禱': 1, '順利聯繫': 2, '願意來聚會': 3 },
   TZ: 'Asia/Taipei',
   GROUP_NAMES: ['一杯好咖啡', '2-4柱子們'],
-  RUN_DAYS: '一四六',
+  RUN_DAYS: '一五六',
+  PERSONAL_DAYS: '一五',
+  GROUP_DAYS: '六',
   RUN_HOUR: 9,
   MONTHLY_HOUR: 8,
-  MAX_ROWS_IN_BUBBLE: 8,
-  SCHEDULE_NOTE: '每週觸發是 Asia/Taipei 週一、四、六 atHour(9).nearMinute(0)。Google 文件寫 nearMinute 為指定分鐘加減約 15 分鐘，所以大約落在台北時間 08:45 到 09:15，不是準時 09:00，也不是「09 分」。月報是每月 1 日 atHour(8).nearMinute(0)，大約 07:45 到 08:15。本機測試只檢查時區與參數，不能證明正式環境準時執行。'
+  MAX_ROWS_IN_BUBBLE: 12,
+  SCHEDULE_NOTE: '每週觸發是 Asia/Taipei 週一、五、六 atHour(9).nearMinute(0)；個人卡只在週一、五送，群組卡只在週六送。Google 文件寫 nearMinute 為指定分鐘加減約 15 分鐘，所以大約落在台北時間 08:45 到 09:15，不是準時 09:00，也不是「09 分」。月報是每月 1 日 atHour(8).nearMinute(0)，大約 07:45 到 08:15。本機測試只檢查時區與參數，不能證明正式環境準時執行。'
 };
 var WEEK_HEADERS = ('2025-12-29,2026-01-05,2026-01-12,2026-01-19,2026-01-26,2026-02-02,2026-02-09,2026-02-16,2026-02-23,2026-03-02,2026-03-09,2026-03-16,2026-03-23,2026-03-30,2026-04-06,2026-04-13,2026-04-20,2026-04-27,2026-05-04,2026-05-11,2026-05-18,2026-05-25,2026-06-01,2026-06-08,2026-06-15,2026-06-22,2026-06-29,2026-07-06,2026-07-13,2026-07-20,2026-07-27,2026-08-03,2026-08-10,2026-08-17,2026-08-24,2026-08-31,2026-09-07,2026-09-14,2026-09-21,2026-09-28,2026-10-05,2026-10-12,2026-10-19').split(',');
 var ROSTER_MANIFEST_V1 = {
@@ -67,10 +69,10 @@ var ROSTER_MANIFEST_V1 = {
 };
 var EXPECTED_IMPORT = ROSTER_MANIFEST_V1;
 var SAMPLE_SPEC = {
-  assumption: '暫定假設（待教授調整）：群組推播抽「未認領推薦」，個人推播抽「本人已認領回訪」，兩種分開抽。比例 A 2 位、B 2 位、C 或 D 合計 4 位。池不足只顯示實際人數，不重複、不跨級補齊；出席待核實不納入 C/D。',
+  assumption: '暫定假設（待教授調整）：群組推播抽「未認領推薦」，個人推播抽「本人已認領回訪」，兩種分開抽。比例 A 3 位、B 3 位、C 或 D 合計 6 位。池不足只顯示實際人數，不重複、不跨級補齊；出席待核實不納入 C/D。',
   groupPool: '未認領推薦',
   personalPool: '本人已認領回訪',
-  counts: { A: 2, B: 2, CD: 4 }
+  counts: { A: 3, B: 3, CD: 6 }
 };
 var ATTENDANCE_HEADER = ['#', '姓名', '大區', '小區', '排', '群組', '出席', '出席率', '最近出席', '缺席週'];
 var VISIT_HEADER = ['時間戳', '聖徒', '分頁', '姓名', '回訪日期', '方式', '狀況', '備註', '資料鍵', '舊資料鍵'];
@@ -115,7 +117,7 @@ function adminUserId_() {
 function doGet() {
   return ContentService.createTextOutput(JSON.stringify({
     ok: true, service: '回訪認領 API', apiVersion: API_VERSION, nameEntry: NAME_ENTRY, nameOpen: NAME_OPEN,
-    features: ['observer', 'tier-B', 'pending-not-D', 'sample-A2B2CD4', 'schedule-mon-thu-sat-09', 'migration-manifest-v1', 'name-link', 'name-open', 'co-care', 'weekly-overview']
+    features: ['observer', 'tier-B', 'pending-not-D', 'sample-A3B3CD6', 'schedule-mon-fri-personal-sat-group-09', 'migration-manifest-v1', 'name-link', 'name-open', 'co-care', 'weekly-overview']
   })).setMimeType(ContentService.MimeType.JSON);
 }
 function doPost(e) {
@@ -401,11 +403,13 @@ function md_(s) { var p = String(s).split('-'); return (+p[1]) + '/' + (+p[2]); 
 var WEEKDAY = ['日', '一', '二', '三', '四', '五', '六'];
 function weekday_(s) { return WEEKDAY[(dayNum_(s) + 4) % 7]; }
 function isRunWeekday_(wch) { return CONFIG.RUN_DAYS.indexOf(wch) >= 0; }
+function isPersonalWeekday_(wch) { return (CONFIG.PERSONAL_DAYS || CONFIG.RUN_DAYS).indexOf(wch) >= 0; }
+function isGroupWeekday_(wch) { return (CONFIG.GROUP_DAYS || CONFIG.RUN_DAYS).indexOf(wch) >= 0; }
 function nextRunDay_(today) {
   var n = dayNum_(today);
   for (var add = 1; add <= 7; add++) {
     var w = WEEKDAY[(n + add + 4) % 7];
-    if (isRunWeekday_(w)) return numDay_(n + add);
+    if (isPersonalWeekday_(w)) return numDay_(n + add);
   }
   throw new Error('找不到下一個推播日');
 }
@@ -1802,7 +1806,7 @@ function sendPersonalSamples_(ss, today) {
 function pushGroupReminder() {
   var ss = openSs_(), today = today_(), props = PropertiesService.getScriptProperties(), names = groupNames_();
   if (!groupOn_()) { log_(ss, '群組抽樣', names.join('、'), '', '', '略過', 'GROUP_PUSH_ENABLED 不是 true'); return 0; }
-  if (!isRunWeekday_(weekday_(today))) { log_(ss, '群組抽樣', names.join('、'), '', '', '略過', '不是週一、四、六'); return 0; }
+  if (!isGroupWeekday_(weekday_(today))) { log_(ss, '群組抽樣', names.join('、'), '', '', '略過', '今天不是群組卡日'); return 0; }
   if (!props.getProperty('JOSEPH_TOKEN')) { log_(ss, '群組抽樣', names.join('、'), '', '', '失敗', '尚未設定指令碼屬性 JOSEPH_TOKEN'); return 0; }
   var pending = names.filter(function (n) { return !sentToday_(ss, '群組抽樣', n, today); });
   if (!pending.length) { log_(ss, '群組抽樣', '（全部）', '', '', '略過', '同日已送出'); return 0; }
@@ -1880,15 +1884,15 @@ function setupTriggers() {
   });
   ScriptApp.newTrigger('sendMonthlySummary').timeBased().onMonthDay(1).atHour(CONFIG.MONTHLY_HOUR).nearMinute(0).inTimezone(CONFIG.TZ).create();
   try { var ss = openSs_(); visitSheet_(ss); logSheet_(ss); } catch (e) {}
-  Logger.log('已建立每週一、四、六的 sendReminders，以及每月 1 日的月報。時區是 Asia/Taipei。nearMinute(0) 依 Google 文件是指定分鐘加減約 15 分鐘，不是準時，也不是「09 分」。' + CONFIG.SCHEDULE_NOTE + ' 其他觸發保留 ' + others + ' 個。');
+  Logger.log('已建立每週' + CONFIG.RUN_DAYS.split('').join('、') + '的 sendReminders（個人卡週' + (CONFIG.PERSONAL_DAYS || '').split('').join('、') + '，群組卡週' + (CONFIG.GROUP_DAYS || '').split('').join('、') + '），以及每月 1 日的月報。時區是 Asia/Taipei。nearMinute(0) 依 Google 文件是指定分鐘加減約 15 分鐘，不是準時，也不是「09 分」。' + CONFIG.SCHEDULE_NOTE + ' 其他觸發保留 ' + others + ' 個。');
 }
 function groupOn_() { return PropertiesService.getScriptProperties().getProperty('GROUP_PUSH_ENABLED') === 'true'; }
 function sendReminders() {
   var today = today_(), wd = weekday_(today);
-  if (!isRunWeekday_(wd)) { Logger.log('今天週' + wd + ' 不是一、四、六，不推播'); return; }
+  if (!isRunWeekday_(wd)) { Logger.log('今天週' + wd + ' 不是推播日，不推播'); return; }
   var ss = openSs_();
-  sendPersonalSamples_(ss, today);
-  pushGroupReminder();
+  if (isPersonalWeekday_(wd)) sendPersonalSamples_(ss, today);
+  if (isGroupWeekday_(wd)) pushGroupReminder();
 }
 
 function logSheet_(ss) {

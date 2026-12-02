@@ -75,13 +75,19 @@ ok('程式不含內嵌聖徒名單、綁定 userId、試算表 ID');
 assert.strictEqual(ctx.CONFIG.LOGIN_CHANNEL_ID,'2012397222');
 assert.strictEqual(ctx.CONFIG.LIFF_URL,'https://liff.line.me/2012397222-u2XpUCRQ');
 assert(ctx.CONFIG.EXEC_URL.endsWith('/exec'));
-assert.strictEqual(ctx.CONFIG.RUN_DAYS,'一四六');
+assert.strictEqual(ctx.CONFIG.RUN_DAYS,'一五六');
+assert.strictEqual(ctx.CONFIG.PERSONAL_DAYS,'一五');
+assert.strictEqual(ctx.CONFIG.GROUP_DAYS,'六');
 assert.strictEqual(ctx.CONFIG.RUN_HOUR,9);
 assert.strictEqual(ctx.CONFIG.MONTHLY_HOUR,8);
+assert.strictEqual(ctx.CONFIG.MAX_ROWS_IN_BUBBLE,12);
 assert(/加減約 15 分鐘/.test(ctx.CONFIG.SCHEDULE_NOTE)&&/08:45/.test(ctx.CONFIG.SCHEDULE_NOTE)&&/Asia\/Taipei/.test(ctx.CONFIG.SCHEDULE_NOTE)&&/不是「09 分」/.test(ctx.CONFIG.SCHEDULE_NOTE));
-assert.strictEqual(ctx.SAMPLE_SPEC.counts.A,2);
-assert.strictEqual(ctx.SAMPLE_SPEC.counts.B,2);
-assert.strictEqual(ctx.SAMPLE_SPEC.counts.CD,4);
+assert(/個人卡只在週一、五/.test(ctx.CONFIG.SCHEDULE_NOTE)&&/群組卡只在週六/.test(ctx.CONFIG.SCHEDULE_NOTE));
+assert(ctx.isPersonalWeekday_('一')&&ctx.isPersonalWeekday_('五')&&!ctx.isPersonalWeekday_('四')&&!ctx.isPersonalWeekday_('六'));
+assert(ctx.isGroupWeekday_('六')&&!ctx.isGroupWeekday_('一')&&!ctx.isGroupWeekday_('五'));
+assert.strictEqual(ctx.SAMPLE_SPEC.counts.A,3);
+assert.strictEqual(ctx.SAMPLE_SPEC.counts.B,3);
+assert.strictEqual(ctx.SAMPLE_SPEC.counts.CD,6);
 assert(ctx.SAMPLE_SPEC.groupPool==='未認領推薦'&&ctx.SAMPLE_SPEC.personalPool==='本人已認領回訪');
 assert(ctx.SAMPLE_SPEC.assumption.includes('待教授調整'));
 assert.strictEqual(ctx.WEEK_HEADERS.length,43);
@@ -112,7 +118,7 @@ assert.strictEqual(ctx.classifyVerified_(1,13),'C');
 assert.strictEqual(ctx.classifyVerified_(0,43),'D');
 assert.strictEqual(ctx.classifyVerified_(0,0),'D');
 assert.strictEqual(ctx.CONFIG.CYCLE['B 穩定'],30);
-ok('公開 LIFF／channel、一四六 09:00、月報 08:00、43 週；名單結構有門檻，認領／回訪沒有');
+ok('公開 LIFF／channel、一五六 09:00（個人一五、群組六）、月報 08:00、43 週；名單結構有門檻，認領／回訪沒有');
 
 let r=call({action:'init',idToken:'bad'});assert(!r.ok);ok('bad token rejected: '+r.error);
 r=call({action:'init',idToken:'tok3'});assert(!r.ok);ok('wrong aud rejected: '+r.error);
@@ -164,19 +170,20 @@ triggers.push({fn:'keepMe',spec:{hour:1},getHandlerFunction:()=>'keepMe'});
 ctx.setupTriggers();ctx.setupTriggers();
 assert(triggers.some(t=>t.fn==='keepMe'));
 const weekly=triggers.filter(t=>t.fn==='sendReminders');
-eqJ(weekly.map(t=>t.spec.day).sort(),['MON','SAT','THU']);
+eqJ(weekly.map(t=>t.spec.day).sort(),['FRI','MON','SAT']);
 assert(weekly.every(t=>t.spec.hour===9&&t.spec.min===0&&t.spec.tz==='Asia/Taipei'));
 const monthly=triggers.filter(t=>t.fn==='sendMonthlySummary');
 assert.strictEqual(monthly.length,1);
 assert.strictEqual(monthly[0].spec.hour,8);
 assert.strictEqual(monthly[0].spec.mday,1);
-assert(!weekly.some(t=>t.spec.day==='WED'||t.spec.day==='FRI'||t.spec.hour===8));
+assert(!weekly.some(t=>t.spec.day==='WED'||t.spec.day==='THU'||t.spec.hour===8));
 assert(/15 分鐘/.test(ctx._log.at(-1))&&/08:45/.test(ctx._log.at(-1))&&/Asia\/Taipei/.test(ctx._log.at(-1))&&/不是「09 分」/.test(ctx._log.at(-1)));
+assert(/個人卡週一、五/.test(ctx._log.at(-1))&&/群組卡週六/.test(ctx._log.at(-1)));
 assert(weekly.every(t=>t.spec.tz==='Asia/Taipei'&&t.spec.min===0&&t.spec.hour===9));
 props.GROUP_PUSH_DAYS='一三五';props.PERSONAL_DAYS='一三五';ctx.setupTriggers();
-assert(triggers.filter(t=>t.fn==='sendReminders').every(t=>['MON','THU','SAT'].includes(t.spec.day)&&t.spec.hour===9));
+assert(triggers.filter(t=>t.fn==='sendReminders').every(t=>['MON','FRI','SAT'].includes(t.spec.day)&&t.spec.hour===9));
 delete props.GROUP_PUSH_DAYS;delete props.PERSONAL_DAYS;
-ok('setupTriggers：只留週一四六 09:00＋每月 1 日 08:00，清掉舊觸發，保留其他函式');
+ok('setupTriggers：只留週一五六 09:00＋每月 1 日 08:00，清掉舊觸發，保留其他函式');
 const paused=ctx.pauseReminderTriggers();
 assert.strictEqual(paused.created,0);
 assert.strictEqual(triggers.filter(t=>t.fn==='sendReminders'||t.fn==='sendMonthlySummary').length,0);
@@ -188,6 +195,8 @@ assert.strictEqual(health.apiVersion,'2026-11-weekly-overview-2');
 assert.strictEqual(health.nameEntry,'row-stable-id');
 assert.strictEqual(health.nameOpen,'one');
 assert(health.features.indexOf('observer')>=0&&health.features.indexOf('pending-not-D')>=0&&health.features.indexOf('name-link')>=0&&health.features.indexOf('name-open')>=0&&health.features.indexOf('co-care')>=0&&health.features.indexOf('weekly-overview')>=0);
+assert(health.features.indexOf('sample-A3B3CD6')>=0&&health.features.indexOf('schedule-mon-fri-personal-sat-group-09')>=0);
+assert(health.features.indexOf('sample-A2B2CD4')<0&&health.features.indexOf('schedule-mon-thu-sat-09')<0);
 assert(health.features.indexOf('claimed-group-sample')<0);
 assert(health.apiVersion!=='2026-11-release-7'&&health.apiVersion!=='2026-11-name-link-1');
 let ready=ctx.releaseReadiness();
@@ -196,12 +205,12 @@ const savedSheet=props.SHEET_ID;delete props.SHEET_ID;
 ready=ctx.releaseReadiness();
 assert(!ready.ok&&String(ready.missingProperties).includes('SHEET_ID'));
 props.SHEET_ID=savedSheet;ok('doGet apiVersion and readiness check do not read a roster');
-assert.strictEqual(ctx.nextRunDay_('2026-11-09'),'2026-11-12');
-assert.strictEqual(ctx.nextRunDay_('2026-11-12'),'2026-11-14');
+assert.strictEqual(ctx.nextRunDay_('2026-11-09'),'2026-11-13');
+assert.strictEqual(ctx.nextRunDay_('2026-11-13'),'2026-11-16');
 assert.strictEqual(ctx.nextRunDay_('2026-11-14'),'2026-11-16');
-assert.strictEqual(ctx.nextRunDay_('2026-11-11'),'2026-11-12');
+assert.strictEqual(ctx.nextRunDay_('2026-11-11'),'2026-11-13');
 assert.strictEqual(ctx.weekStart_('2026-11-13'),'2026-11-09');
-assert.strictEqual(ctx.weekday_('2026-11-09'),'一');ok('next-run Mon/Thu/Sat and weekday math');
+assert.strictEqual(ctx.weekday_('2026-11-09'),'一');ok('next personal day is Mon/Fri; Saturday is not a personal day');
 
 let R=ctx.buildReminders_(ss);
 assert.strictEqual(R.per['管理者'].overdue.map(x=>x.name).join(),'丁,甲');
@@ -226,8 +235,8 @@ NOW=Date.parse('2026-11-10T23:30:00Z');assert.strictEqual(ctx.today_(),'2026-11-
 setNow('2026-11-09');
 NOW=Date.parse('2026-11-10T02:00:00Z');rec('tok1',{key:'A 優先|2',name:'甲',date:'2026-11-10',method:'見面',status:'願意來聚會'});
 R=ctx.buildReminders_(ss,'2026-11-14');assert(!R.per['管理者'].due.some(x=>x.name==='甲')&&!R.per['管理者'].overdue.some(x=>x.name==='甲'));
-R=ctx.buildReminders_(ss,'2026-11-16');assert(R.per['管理者'].due.some(x=>x.name==='甲'));
-R=ctx.buildReminders_(ss,'2026-11-19');assert(R.per['管理者'].overdue.some(x=>x.name==='甲'&&x.st.overdue===2));ok('due window follows Mon/Thu/Sat: 11/14 hidden, 11/16 due, 11/19 overdue 2');
+R=ctx.buildReminders_(ss,'2026-11-16');assert.strictEqual(R.until,'2026-11-20');assert(R.per['管理者'].due.some(x=>x.name==='甲'));
+R=ctx.buildReminders_(ss,'2026-11-19');assert(R.per['管理者'].overdue.some(x=>x.name==='甲'&&x.st.overdue===2));ok('due window follows the next personal day: 11/14 hidden, 11/16 due, 11/19 overdue 2');
 setNow('2026-11-09');
 ctx.checkPushTargets();assert(ctx._log.at(-1).includes('可以收到')&&ctx._log.at(-1).includes('聖徒二：收不到'));ok('checkPushTargets uses script-property admin id');
 const beforePreview=log().length;const beforeSample=sheets['抽樣紀錄']?sheets['抽樣紀錄'].v.length:0;
@@ -258,7 +267,7 @@ r=call({action:'init',idToken:'tok1'});assert(r.ok&&r.bound);r=call({action:'ini
 
 pushes.length=0;assert.strictEqual(ctx.pushGroupReminder(),0);assert(log().at(-1)[6].includes('GROUP_PUSH_ENABLED'));ok('group sample stays off unless GROUP_PUSH_ENABLED=true');
 props.GROUP_PUSH_ENABLED='true';
-setNow('2026-11-12');
+setNow('2026-11-14');
 eqJ(ctx.groupNames_(),['一杯好咖啡','2-4柱子們']);
 const sampleRowsBefore=sheets['抽樣紀錄']?sheets['抽樣紀錄'].v.length:0;
 assert.strictEqual(ctx.pushGroupReminder(),1);eqJ(pushes.map(p=>p.to),['Cgood']);
@@ -273,40 +282,50 @@ ok('one group missing → logged, the other gets the weekly overview and no samp
 hook({destination:'UbotJoseph',events:[gev('join','Cpillar')]},K);
 pushes.length=0;assert.strictEqual(ctx.pushGroupReminder(),1);eqJ(pushes.map(p=>p.to),['Cpillar']);
 assert.strictEqual(JSON.stringify(pushes[0].messages),firstGroup);ok('same-day second group gets the same overview and does not resend the first group');
-setNow('2026-11-14');GROUPS.Cpillar.name='改名了';pushes.length=0;assert.strictEqual(ctx.pushGroupReminder(),1);eqJ(pushes.map(p=>p.to),['Cgood']);
+setNow('2026-11-21');GROUPS.Cpillar.name='改名了';pushes.length=0;assert.strictEqual(ctx.pushGroupReminder(),1);eqJ(pushes.map(p=>p.to),['Cgood']);
 assert(log().some(l=>l[2]==='2-4柱子們'&&l[5]==='失敗'));GROUPS.Cpillar.name='2-4柱子們';ok('renamed cached group is not pushed');
-setNow('2026-11-16');quota.used=185;pushes.length=0;assert.strictEqual(ctx.pushGroupReminder(),1);eqJ(pushes.map(p=>p.to),['Cgood']);
+setNow('2026-11-28');quota.used=185;pushes.length=0;assert.strictEqual(ctx.pushGroupReminder(),1);eqJ(pushes.map(p=>p.to),['Cgood']);
 assert(log().at(-1)[2]==='2-4柱子們'&&log().at(-1)[6].includes('本月剩 3 則，群組 6 人'));
-setNow('2026-11-19');quota.used=195;pushes.length=0;assert.strictEqual(ctx.pushGroupReminder(),0);assert(log().slice(-2).every(l=>l[5]==='略過'));quota.used=60;ok('quota checked per group');
-setNow('2026-11-21');props.GROUP_NAMES='2-4柱子們';pushes.length=0;assert.strictEqual(ctx.pushGroupReminder(),1);eqJ(pushes.map(p=>p.to),['Cpillar']);
+setNow('2026-12-05');quota.used=195;pushes.length=0;assert.strictEqual(ctx.pushGroupReminder(),0);assert(log().slice(-2).every(l=>l[5]==='略過'));quota.used=60;ok('quota checked per group');
+setNow('2026-12-12');props.GROUP_NAMES='2-4柱子們';pushes.length=0;assert.strictEqual(ctx.pushGroupReminder(),1);eqJ(pushes.map(p=>p.to),['Cpillar']);
 props.GROUP_NAMES='一杯好咖啡, 2-4柱子們';eqJ(ctx.groupNames_(),['一杯好咖啡','2-4柱子們']);delete props.GROUP_NAMES;ok('GROUP_NAMES override still works');
-const runOn=iso=>{NOW=Date.parse(iso);pushes.length=0;ctx.sendReminders();return {personal:pushes.filter(p=>String(p.to).startsWith('U')).length,groups:pushes.filter(p=>String(p.to).startsWith('C')).map(p=>p.to)};};
-let w=runOn('2026-11-23T00:30:00Z');assert(w.personal>0);eqJ(w.groups,['Cgood','Cpillar']);assert.strictEqual(JSON.stringify(pushes.filter(p=>String(p.to).startsWith('C'))[0].messages),JSON.stringify(pushes.filter(p=>String(p.to).startsWith('C'))[1].messages));ok('Monday: personal + both groups share one sample');
-const again=pushes.length;w=runOn('2026-11-23T00:30:00Z');assert.strictEqual(w.personal+w.groups.length,0);ok('same-day rerun sends nothing');
-w=runOn('2026-11-25T00:30:00Z');assert.strictEqual(w.personal+w.groups.length,0);ok('Wednesday sends nothing even if old property said so');
-w=runOn('2026-11-26T00:30:00Z');assert(w.personal>0&&w.groups.length===2);ok('Thursday sends personal and both groups');
-w=runOn('2026-11-10T00:30:00Z');assert.strictEqual(w.personal+w.groups.length,0);ok('Tuesday sends nothing');
-props.GROUP_PUSH_ENABLED='false';w=runOn('2026-11-28T00:30:00Z');assert.strictEqual(w.groups.length,0);props.GROUP_PUSH_ENABLED='true';ok('flag off: Saturday has no group push');
-hook({destination:'UbotJoseph',events:[gev('leave','Cgood')]},K);delete GROUPS.Cgood;setNow('2026-11-30');pushes.length=0;assert.strictEqual(ctx.pushGroupReminder(),1);eqJ(pushes.map(p=>p.to),['Cpillar']);ok('after leave, only the remaining allowed group is pushed');
+const runOn=iso=>{
+  let personalCalls=0,groupCalls=0;
+  const op=ctx.sendPersonalSamples_,og=ctx.pushGroupReminder;
+  ctx.sendPersonalSamples_=function(){personalCalls++;return op.apply(this,arguments);};
+  ctx.pushGroupReminder=function(){groupCalls++;return og.apply(this,arguments);};
+  NOW=Date.parse(iso);pushes.length=0;
+  try{ctx.sendReminders();}finally{ctx.sendPersonalSamples_=op;ctx.pushGroupReminder=og;}
+  return {personalCalls,groupCalls,personal:pushes.filter(p=>String(p.to).startsWith('U')).length,groups:pushes.filter(p=>String(p.to).startsWith('C')).map(p=>p.to)};
+};
+let w=runOn('2026-11-23T00:30:00Z');assert.strictEqual(w.personalCalls,1);assert.strictEqual(w.groupCalls,0);assert(w.personal>0);eqJ(w.groups,[]);ok('Monday: sendReminders calls only personal');
+w=runOn('2026-11-23T00:30:00Z');assert.strictEqual(w.personalCalls,1);assert.strictEqual(w.groupCalls,0);assert.strictEqual(w.personal+w.groups.length,0);ok('same-day rerun sends nothing');
+w=runOn('2026-11-25T00:30:00Z');assert.strictEqual(w.personalCalls,0);assert.strictEqual(w.groupCalls,0);assert.strictEqual(w.personal+w.groups.length,0);ok('Wednesday sends nothing even if old property said so');
+w=runOn('2026-11-26T00:30:00Z');assert.strictEqual(w.personalCalls,0);assert.strictEqual(w.groupCalls,0);assert.strictEqual(w.personal+w.groups.length,0);ok('Thursday sends nothing');
+w=runOn('2026-11-27T00:30:00Z');assert.strictEqual(w.personalCalls,1);assert.strictEqual(w.groupCalls,0);assert(w.personal>0);eqJ(w.groups,[]);ok('Friday: sendReminders calls only personal');
+w=runOn('2026-11-10T00:30:00Z');assert.strictEqual(w.personalCalls,0);assert.strictEqual(w.groupCalls,0);assert.strictEqual(w.personal+w.groups.length,0);ok('Tuesday sends nothing');
+w=runOn('2026-11-07T00:30:00Z');assert.strictEqual(w.personalCalls,0);assert.strictEqual(w.groupCalls,1);assert.strictEqual(w.personal,0);eqJ(w.groups,['Cgood','Cpillar']);assert.strictEqual(JSON.stringify(pushes.filter(p=>String(p.to).startsWith('C'))[0].messages),JSON.stringify(pushes.filter(p=>String(p.to).startsWith('C'))[1].messages));ok('Saturday: sendReminders calls only group');
+props.GROUP_PUSH_ENABLED='false';w=runOn('2026-12-19T00:30:00Z');assert.strictEqual(w.personalCalls,0);assert.strictEqual(w.groupCalls,1);assert.strictEqual(w.personal,0);assert.strictEqual(w.groups.length,0);props.GROUP_PUSH_ENABLED='true';ok('flag off: Saturday calls group and does not push');
+hook({destination:'UbotJoseph',events:[gev('leave','Cgood')]},K);delete GROUPS.Cgood;setNow('2026-12-26');pushes.length=0;assert.strictEqual(ctx.pushGroupReminder(),1);eqJ(pushes.map(p=>p.to),['Cpillar']);ok('after leave, only the remaining allowed group is pushed');
 
 function seqRng(xs){let i=0;return()=>xs[i++ % xs.length];}
 let pools=ctx.poolsFrom_([
   {tier:'A',attendanceStatus:'verified',tab:'A 優先',name:'A1',key:'a1'},{tier:'A',attendanceStatus:'verified',tab:'A 優先',name:'A2',key:'a2'},{tier:'A',attendanceStatus:'verified',tab:'A 優先',name:'A3',key:'a3'},
   {tier:'B',attendanceStatus:'verified',tab:'B 穩定',name:'B1',key:'b1'},{tier:'B',attendanceStatus:'verified',tab:'B 穩定',name:'B2',key:'b2'},{tier:'B',attendanceStatus:'verified',tab:'B 穩定',name:'B3',key:'b3'},
-  {tier:'C',attendanceStatus:'verified',tab:'C 近期斷線',name:'C1',key:'c1'},{tier:'D',attendanceStatus:'verified',tab:'D 全年未出席',name:'D1',key:'d1'},{tier:'D',attendanceStatus:'verified',tab:'D 全年未出席',name:'D2',key:'d2'},{tier:'D',attendanceStatus:'verified',tab:'D 全年未出席',name:'D3',key:'d3'},
+  {tier:'C',attendanceStatus:'verified',tab:'C 近期斷線',name:'C1',key:'c1'},{tier:'D',attendanceStatus:'verified',tab:'D 全年未出席',name:'D1',key:'d1'},{tier:'D',attendanceStatus:'verified',tab:'D 全年未出席',name:'D2',key:'d2'},{tier:'D',attendanceStatus:'verified',tab:'D 全年未出席',name:'D3',key:'d3'},{tier:'D',attendanceStatus:'verified',tab:'D 全年未出席',name:'D4',key:'d4'},{tier:'D',attendanceStatus:'verified',tab:'D 全年未出席',name:'D5',key:'d5'},
   {tier:'D',attendanceStatus:'pending',tab:'待核實',name:'P1',key:'p1'},{tier:'待核實',attendanceStatus:'pending',tab:'待核實',name:'P2',key:'p2'}
 ]);
 let drawn=ctx.drawSample_(pools,ctx.SAMPLE_SPEC.counts,seqRng([0,0.99,0.5,0.2,0.1,0.3,0.4,0.7]));
-assert.strictEqual(drawn.A.length,2);assert.strictEqual(drawn.B.length,2);assert.strictEqual(drawn.CD.length,4);assert.strictEqual(drawn.list.length,8);
+assert.strictEqual(drawn.A.length,3);assert.strictEqual(drawn.B.length,3);assert.strictEqual(drawn.CD.length,6);assert.strictEqual(drawn.list.length,12);
 assert(!drawn.list.some(p=>p.attendanceStatus==='pending'||p.tier==='待核實'));
-assert.strictEqual(new Set(drawn.list.map(p=>p.key)).size,8);
-assert.strictEqual(pools.A.length,3);ok('full pool draws A2 B2 CD4, no pending, no duplicates, source pool untouched');
+assert.strictEqual(new Set(drawn.list.map(p=>p.key)).size,12);
+assert.strictEqual(pools.A.length,3);ok('full pool draws A3 B3 CD6, no pending, no duplicates, source pool untouched');
 drawn=ctx.drawSample_(ctx.poolsFrom_([{tier:'A',attendanceStatus:'verified',tab:'A 優先',key:'a',name:'onlyA'},{tier:'C',attendanceStatus:'verified',tab:'C 近期斷線',key:'c',name:'onlyC'},{tier:'待核實',attendanceStatus:'pending',tab:'待核實',key:'p',name:'pend'}]),ctx.SAMPLE_SPEC.counts,()=>0);
 assert.strictEqual(drawn.A.length,1);assert.strictEqual(drawn.B.length,0);assert.strictEqual(drawn.CD.length,1);assert(!drawn.list.some(p=>p.key==='p'));ok('short pool is not padded across tiers or from pending');
 drawn=ctx.drawSample_(ctx.poolsFrom_([]),ctx.SAMPLE_SPEC.counts,()=>0);assert.strictEqual(drawn.list.length,0);ok('empty pool draws nothing');
 const many=[];for(let i=0;i<10;i++) many.push({tier:'D',attendanceStatus:'verified',tab:'D 全年未出席',key:'d'+i,name:'D'+i});
 drawn=ctx.drawSample_(ctx.poolsFrom_(many.concat([{tier:'A',attendanceStatus:'verified',tab:'A 優先',key:'ax',name:'AX'}])),ctx.SAMPLE_SPEC.counts,seqRng([0.1]));
-assert.strictEqual(drawn.CD.length,4);assert.strictEqual(drawn.A.length,1);assert.strictEqual(new Set(drawn.CD.map(p=>p.key)).size,4);ok('CD shortage does not borrow A, and CD itself has no duplicates');
+assert.strictEqual(drawn.CD.length,6);assert.strictEqual(drawn.A.length,1);assert.strictEqual(new Set(drawn.CD.map(p=>p.key)).size,6);ok('CD cap does not borrow A, and CD itself has no duplicates');
 
 function withSs(local,fn){const prev=ctx.SpreadsheetApp.openById;ctx.SpreadsheetApp.openById=()=>local;try{return fn();}finally{ctx.SpreadsheetApp.openById=prev;}}
 const HH=['姓名','群組','出席','缺席','我要認領'];
@@ -586,7 +605,7 @@ crowd.filter(p=>shown.list.indexOf(p)<0).forEach(p=>assert(!shownText.includes(p
 assert(!shownText.includes('另外')&&!shownText.includes('未認領 20'));ok('sample bubble lists only the draw, not the rest of the unclaimed pool');
 
 const emptySs=makeSs({'待核實':[HH,['人','g',0,43,'']],'群組紀錄':[['記錄時間','事件類型','groupId／roomId／userId','來源類型','事件時間'],['t','join','Cgood','group','t']]});
-props.GROUP_PUSH_ENABLED='true';setNow('2026-12-07');
+props.GROUP_PUSH_ENABLED='true';setNow('2027-01-02');
 const pushesBefore=pushes.length;
 withSs(emptySs,()=>{
   assert.strictEqual(ctx.pushGroupReminder(),1);
